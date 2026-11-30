@@ -262,7 +262,7 @@
         return {
           onboardingCompleted: false,
           profile: {
-            name: generateUniqueNickname(),
+            name: '',
             gender: 'male',
             age: 22,
             heightCm: 180,
@@ -271,8 +271,10 @@
             goalWeight: goalW,
             goalType: 'recomp',
             gymIntervalDays: 3,
+            gymMode: 'preset',
+            customGymDays: 5,
             monthlyPreset: 'none',
-            monthlyTitle: 'Kwiaty dla dziewczyny',
+            monthlyTitle: '',
             monthlyDay: 14,
             calorieGoal: 2450,
             proteinGoal: 175,
@@ -380,14 +382,23 @@
       }
 
       function createTempProfile(src) {
-        const existingName = src && src.name && String(src.name).trim();
-        const isGeneric = !existingName || existingName === 'Zawodnik' || existingName === 'Zawodniczka';
+        const gymInterval = src && src.gymIntervalDays !== undefined ? Number(src.gymIntervalDays) : 3;
+        const gymMode = src && src.gymMode
+          ? src.gymMode
+          : (gymInterval === 0 ? 'none' : ([2, 3, 4].indexOf(gymInterval) !== -1 ? 'preset' : 'custom'));
+        const customGymDays = src && Number(src.customGymDays) > 0
+          ? Number(src.customGymDays)
+          : ([2, 3, 4, 0].indexOf(gymInterval) === -1 && gymInterval > 0 ? gymInterval : 5);
+        const monthlyPreset = (src && src.monthlyPreset === 'custom') ? 'custom' : 'none';
+
         return {
           ...src,
-          name: isGeneric ? generateUniqueNickname(existingName) : existingName,
-          gymIntervalDays: src && src.gymIntervalDays !== undefined ? Number(src.gymIntervalDays) : 3,
-          monthlyPreset: (src && src.monthlyPreset) || 'none',
-          monthlyTitle: (src && src.monthlyTitle) || 'Kwiaty dla dziewczyny',
+          name: (src && src.name && String(src.name).trim()) || '',
+          gymIntervalDays: gymInterval,
+          gymMode,
+          customGymDays,
+          monthlyPreset,
+          monthlyTitle: (src && src.monthlyTitle) || '',
           monthlyDay: (src && Number(src.monthlyDay)) || 14
         };
       }
@@ -784,15 +795,7 @@
           }
         }
 
-        if (monthlyPreset === 'flowers') {
-          suggestedRules.push({
-            id: 'r_monthly_plan',
-            title: 'Kwiaty dla dziewczyny',
-            icon: '💐',
-            type: 'monthly_day',
-            dayOfMonth: monthlyDay
-          });
-        } else if (monthlyPreset === 'custom' && monthlyTitle) {
+        if (monthlyPreset === 'custom' && monthlyTitle) {
           suggestedRules.push({
             id: 'r_monthly_plan',
             title: monthlyTitle,
@@ -863,13 +866,13 @@
         });
         if (!p.enabledModules) p.enabledModules = { ...planPreview.enabledModules };
 
-        const currentNameVal = (p.name && String(p.name).trim()) ? String(p.name) : generateUniqueNickname();
+        const currentNameVal = p.name ? String(p.name) : '';
 
         let body = '';
         if (stepObj.id === 'name') {
           body =
             '<h1 class="text-3xl sm:text-4xl font-extrabold text-white mb-2">Jak mamy się do Ciebie zwracać?</h1>' +
-            '<p class="text-sm sm:text-base text-slate-400 mb-6">Wpisz swoje imię, ksywkę albo kliknij kostkę obok, aby wylosować oryginalną nazwę (np. <span class="text-slate-200 font-semibold">OwocowyKaktus12</span>, <span class="text-slate-200 font-semibold">PomarańczowyDalmatyńczyk</span>).</p>' +
+            '<p class="text-sm sm:text-base text-slate-400 mb-6">Wpisz swoje imię, ksywkę albo kliknij kostkę obok, aby wylosować oryginalną nazwę.</p>' +
             '<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">' +
               '<input id="ob-input" type="text" value="' + escapeAttr(currentNameVal) + '" placeholder="Wpisz własne imię lub kliknij kostkę..." class="flex-1 px-5 py-4 rounded-2xl bg-slate-900 border border-white/15 text-xl sm:text-2xl font-bold text-white focus:outline-none focus:border-emerald-400/60" />' +
               '<button type="button" id="btn-roll-name" class="px-5 py-4 rounded-2xl accent-badge font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 shrink-0 hover:brightness-110 transition active:scale-95">' +
@@ -978,16 +981,16 @@
           const gymOpts = [
             { val: 2, title: 'Co 2 dni', desc: 'Wysoka częstotliwość (3–4× w tygodniu)' },
             { val: 3, title: 'Co 3 dni', desc: 'Zbalansowany rytm trening + regeneracja' },
-            { val: 4, title: 'Co 4 dni', desc: 'Spokojniejsze tempo i więcej odpoczynku' },
-            { val: 0, title: 'Bez przypomnienia', desc: 'Trenuję elastycznie lub bez siłowni' }
+            { val: 4, title: 'Co 4 dni', desc: 'Spokojniejsze tempo i więcej odpoczynku' }
           ];
           const monthOpts = [
             { id: 'none', title: 'Bez zadania miesięcznego', desc: 'Nic nie dodajemy — sam ustawisz później' },
-            { id: 'flowers', title: '💐 Kwiaty dla dziewczyny', desc: 'Propozycja cykliczna co miesiąc (np. 14. dnia)' },
             { id: 'custom', title: '📅 Własne zadanie miesięczne', desc: 'Np. przegląd budżetu, rachunki lub ważna data' }
           ];
-          const curGym = Number(p.gymIntervalDays !== undefined ? p.gymIntervalDays : 3);
-          const curMonthPreset = p.monthlyPreset || 'none';
+          const curGymMode = p.gymMode || (Number(p.gymIntervalDays) === 0 ? 'none' : ([2, 3, 4].indexOf(Number(p.gymIntervalDays)) !== -1 ? 'preset' : 'custom'));
+          const curGymInterval = Number(p.gymIntervalDays !== undefined ? p.gymIntervalDays : 3);
+          const curCustomDays = Number(p.customGymDays) || (curGymMode === 'custom' && curGymInterval > 0 ? curGymInterval : 5);
+          const curMonthPreset = p.monthlyPreset === 'custom' ? 'custom' : 'none';
 
           body =
             '<h1 class="text-2xl sm:text-4xl font-extrabold text-white mb-2">Rytm treningów i przypomnienia miesięczne</h1>' +
@@ -996,19 +999,37 @@
               (hasBody
                 ? '<div>' +
                     '<div class="text-sm font-bold text-white mb-3">🏋️ Co ile dni przypominać o siłowni?</div>' +
-                    '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">' +
-                      gymOpts.map(g =>
-                        '<button type="button" data-ob-gym="' + g.val + '" class="p-4 rounded-2xl border text-left transition ' + (curGym === g.val ? 'accent-badge' : 'bg-slate-900 border-white/10 text-slate-300 hover:border-white/25') + '">' +
+                    '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">' +
+                      gymOpts.map(g => {
+                        const active = curGymMode === 'preset' && curGymInterval === g.val;
+                        return '<button type="button" data-ob-gym-preset="' + g.val + '" class="p-4 rounded-2xl border text-left transition ' + (active ? 'accent-badge' : 'bg-slate-900 border-white/10 text-slate-300 hover:border-white/25') + '">' +
                           '<div class="font-extrabold text-sm">' + g.title + '</div>' +
                           '<div class="text-xs opacity-80 mt-1">' + g.desc + '</div>' +
-                        '</button>'
-                      ).join('') +
+                        '</button>';
+                      }).join('') +
+                      '<button type="button" data-ob-gym-mode="custom" class="p-4 rounded-2xl border text-left transition ' + (curGymMode === 'custom' ? 'accent-badge' : 'bg-slate-900 border-white/10 text-slate-300 hover:border-white/25') + '">' +
+                        '<div class="font-extrabold text-sm">✏️ Inne</div>' +
+                        '<div class="text-xs opacity-80 mt-1">Wpisz własny odstęp co ile dni</div>' +
+                      '</button>' +
+                      '<button type="button" data-ob-gym-mode="none" class="p-4 rounded-2xl border text-left transition ' + (curGymMode === 'none' ? 'accent-badge' : 'bg-slate-900 border-white/10 text-slate-300 hover:border-white/25') + '">' +
+                        '<div class="font-extrabold text-sm">Bez przypomnienia</div>' +
+                        '<div class="text-xs opacity-80 mt-1">Trenuję elastycznie lub bez siłowni</div>' +
+                      '</button>' +
                     '</div>' +
+                    (curGymMode === 'custom'
+                      ? '<div class="mt-4 p-4 rounded-2xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center gap-3">' +
+                          '<label for="ob-gym-custom" class="text-xs sm:text-sm font-bold text-white">Przypominaj o siłowni co ile dni:</label>' +
+                          '<div class="flex items-center gap-2.5">' +
+                            '<input id="ob-gym-custom" type="number" min="1" max="90" value="' + curCustomDays + '" class="w-28 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-base font-extrabold accent-text" />' +
+                            '<span class="text-xs text-slate-400">dni (np. 1, 5, 7)</span>' +
+                          '</div>' +
+                        '</div>'
+                      : '') +
                   '</div>'
                 : '') +
               '<div>' +
                 '<div class="text-sm font-bold text-white mb-3">📅 Propozycja przypomnienia raz w miesiącu</div>' +
-                '<div class="grid grid-cols-1 md:grid-cols-3 gap-3">' +
+                '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
                   monthOpts.map(m =>
                     '<button type="button" data-ob-mpreset="' + m.id + '" class="p-4 rounded-2xl border text-left transition ' + (curMonthPreset === m.id ? 'accent-badge' : 'bg-slate-900 border-white/10 text-slate-300 hover:border-white/25') + '">' +
                       '<div class="font-extrabold text-sm">' + m.title + '</div>' +
@@ -1016,11 +1037,9 @@
                     '</button>'
                   ).join('') +
                 '</div>' +
-                (curMonthPreset !== 'none'
+                (curMonthPreset === 'custom'
                   ? '<div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-white/[0.03] border border-white/10">' +
-                      (curMonthPreset === 'custom'
-                        ? '<div class="sm:col-span-2"><label class="block text-xs text-slate-400 mb-1">Nazwa zadania miesięcznego</label><input id="ob-mtitle" type="text" value="' + escapeAttr(p.monthlyTitle || '') + '" placeholder="Np. Podsumowanie miesiąca / Rachunki" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-sm font-semibold text-white" /></div>'
-                        : '<div class="sm:col-span-2 flex items-center text-sm font-bold text-white">💐 Kwiaty dla dziewczyny</div>') +
+                      '<div class="sm:col-span-2"><label class="block text-xs text-slate-400 mb-1">Nazwa zadania miesięcznego</label><input id="ob-mtitle" type="text" value="' + escapeAttr(p.monthlyTitle || '') + '" placeholder="Np. Podsumowanie miesiąca / Rachunki" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-sm font-semibold text-white" /></div>' +
                       '<div><label class="block text-xs text-slate-400 mb-1">Dzień miesiąca (1–28)</label><input id="ob-mday" type="number" min="1" max="28" value="' + (Number(p.monthlyDay) || 14) + '" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-white/15 text-sm font-bold text-white" /></div>' +
                     '</div>'
                   : '') +
@@ -1071,8 +1090,7 @@
 
         const sync = () => {
           if (stepObj.id === 'name') {
-            const rawName = (document.getElementById('ob-input')?.value || '').trim();
-            p.name = rawName || generateUniqueNickname();
+            p.name = (document.getElementById('ob-input')?.value || '').trim();
           }
           if (stepObj.id === 'body_stats') {
             p.age = Number(document.getElementById('ob-age')?.value) || 22;
@@ -1083,6 +1101,12 @@
             p.goalWeight = parseWeightInput(document.getElementById('ob-gw')?.value);
           }
           if (stepObj.id === 'cadence') {
+            const gymCustomEl = document.getElementById('ob-gym-custom');
+            if (gymCustomEl) {
+              const parsedCustom = Math.min(90, Math.max(1, Number(gymCustomEl.value) || 5));
+              p.customGymDays = parsedCustom;
+              if (p.gymMode === 'custom') p.gymIntervalDays = parsedCustom;
+            }
             if (document.getElementById('ob-mtitle')) p.monthlyTitle = document.getElementById('ob-mtitle').value;
             if (document.getElementById('ob-mday')) p.monthlyDay = Math.min(28, Math.max(1, Number(document.getElementById('ob-mday').value) || 14));
           }
@@ -1099,8 +1123,10 @@
           const gen = p.gender === 'female' ? 'female' : 'male';
           const goal = p.goalType || 'recomp';
           const foci = Array.isArray(p.focusAreas) && p.focusAreas.length ? p.focusAreas : ['mental', 'discipline'];
-          const gymInterval = p.gymIntervalDays !== undefined ? Number(p.gymIntervalDays) : 3;
-          const monthlyPreset = p.monthlyPreset || 'none';
+          const gymMode = p.gymMode || (Number(p.gymIntervalDays) === 0 ? 'none' : ([2, 3, 4].indexOf(Number(p.gymIntervalDays)) !== -1 ? 'preset' : 'custom'));
+          const customGymDays = Math.min(90, Math.max(1, Number(p.customGymDays) || 5));
+          const gymInterval = gymMode === 'none' ? 0 : (gymMode === 'custom' ? customGymDays : Math.max(1, Number(p.gymIntervalDays) || 3));
+          const monthlyPreset = p.monthlyPreset === 'custom' ? 'custom' : 'none';
           const monthlyTitle = (p.monthlyTitle || '').trim();
           const monthlyDay = Math.min(28, Math.max(1, Number(p.monthlyDay) || 14));
           const c = calculateTargets({ ...p, gender: gen, goalType: goal, currentWeight: sw });
@@ -1126,6 +1152,8 @@
             goalWeight: gw,
             goalType: goal,
             gymIntervalDays: gymInterval,
+            gymMode,
+            customGymDays,
             monthlyPreset,
             monthlyTitle,
             monthlyDay,
@@ -1149,7 +1177,7 @@
         document.getElementById('ob-next')?.addEventListener('click', () => { sync(); if (ui.onboardingStep < total - 1) { ui.onboardingStep++; render(); } else finish(); });
         document.getElementById('ob-skip')?.addEventListener('click', finish);
         document.getElementById('btn-roll-name')?.addEventListener('click', () => {
-          const curVal = document.getElementById('ob-input')?.value || p.name;
+          const curVal = (document.getElementById('ob-input')?.value || p.name || '').trim();
           p.name = generateUniqueNickname(curVal);
           render();
         });
@@ -1179,16 +1207,29 @@
           render();
         }));
         document.querySelectorAll('[data-ob-goal]').forEach(b => b.addEventListener('click', () => { p.goalType = b.getAttribute('data-ob-goal'); ui.onboardingStep++; render(); }));
-        document.querySelectorAll('[data-ob-gym]').forEach(b => b.addEventListener('click', () => {
+        document.querySelectorAll('[data-ob-gym-preset]').forEach(b => b.addEventListener('click', () => {
           sync();
-          p.gymIntervalDays = Number(b.getAttribute('data-ob-gym'));
+          const val = Number(b.getAttribute('data-ob-gym-preset'));
+          p.gymMode = 'preset';
+          p.gymIntervalDays = val;
+          render();
+        }));
+        document.querySelectorAll('[data-ob-gym-mode]').forEach(b => b.addEventListener('click', () => {
+          sync();
+          const mode = b.getAttribute('data-ob-gym-mode');
+          p.gymMode = mode;
+          if (mode === 'none') {
+            p.gymIntervalDays = 0;
+          } else if (mode === 'custom') {
+            const customVal = Math.min(90, Math.max(1, Number(p.customGymDays) || 5));
+            p.customGymDays = customVal;
+            p.gymIntervalDays = customVal;
+          }
           render();
         }));
         document.querySelectorAll('[data-ob-mpreset]').forEach(b => b.addEventListener('click', () => {
           sync();
-          p.monthlyPreset = b.getAttribute('data-ob-mpreset');
-          if (p.monthlyPreset === 'flowers') p.monthlyTitle = 'Kwiaty dla dziewczyny';
-          if (p.monthlyPreset === 'custom' && p.monthlyTitle === 'Kwiaty dla dziewczyny') p.monthlyTitle = '';
+          p.monthlyPreset = b.getAttribute('data-ob-mpreset') === 'custom' ? 'custom' : 'none';
           render();
         }));
       }
