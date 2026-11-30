@@ -64,7 +64,6 @@
     }
     .accent-btn:hover { filter: brightness(1.08); }
 
-    /* Jasny motyw — pełny kontrast dla napisów, ikon, obramowań i kart */
     body.theme-light {
       --bg-base: #eef2f6;
       --bg-surface: rgba(255, 255, 255, 0.96);
@@ -117,7 +116,6 @@
     }
     body.theme-light .accent-text { color: #047857 !important; }
 
-    /* Kontrast kolorowych odznak w trybie jasnym */
     body.theme-light .text-amber-300,
     body.theme-light .text-amber-200 { color: #92400e !important; }
     body.theme-light .bg-amber-500\/20,
@@ -153,6 +151,42 @@
   <script>
     (function () {
       const STORAGE_KEY = 'youvsyou_tracker_v5';
+
+      const NICK_ADJECTIVES = [
+        'Owocowy', 'Pomarańczowy', 'Kosmiczny', 'Neonowy', 'Kwantowy', 'Arbuzowy',
+        'Tytanowy', 'Chrupiący', 'Miętowy', 'Bananowy', 'Elektryczny', 'Złoty',
+        'Cytrynowy', 'Szmaragdowy', 'Turbo', 'Karmelowy', 'Lodowy', 'Bursztynowy',
+        'Fioletowy', 'Słoneczny', 'Magnetyczny', 'Pikantny', 'Limonkowy', 'Gwiezdny',
+        'Szalony', 'Nocny', 'Szybki', 'Żelazny', 'Błękitny', 'Kakaowy'
+      ];
+
+      const NICK_NOUNS = [
+        'Kaktus', 'Dalmatyńczyk', 'Kapibara', 'Pingwin', 'Toster', 'Ananas',
+        'Kameleon', 'Borsuk', 'Flaming', 'Wombat', 'Aligator', 'Kokos',
+        'Leniwiec', 'Jastrząb', 'Tygrys', 'Mandaryn', 'Samuraj', 'Kombajn',
+        'Naleśnik', 'Gepard', 'Pelikan', 'Piorun', 'Krab', 'Bóbr',
+        'Smok', 'Ziemniak', 'Kruk', 'Lama', 'Pudding', 'Jeleń'
+      ];
+
+      const usedNicknames = new Set();
+
+      function generateUniqueNickname(currentNick) {
+        if (currentNick) usedNicknames.add(String(currentNick).trim());
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const adj = NICK_ADJECTIVES[Math.floor(Math.random() * NICK_ADJECTIVES.length)];
+          const noun = NICK_NOUNS[Math.floor(Math.random() * NICK_NOUNS.length)];
+          const addNum = Math.random() < 0.72;
+          const num = addNum ? String(Math.floor(10 + Math.random() * 989)) : '';
+          const candidate = adj + noun + num;
+          if (!usedNicknames.has(candidate)) {
+            usedNicknames.add(candidate);
+            return candidate;
+          }
+        }
+        const fallback = 'KosmicznyKaktus' + String(Date.now()).slice(-4);
+        usedNicknames.add(fallback);
+        return fallback;
+      }
 
       const ACCENT_THEMES = [
         { id: 'emerald_indigo', name: 'Szmaragd & Indygo', c1: '#10b981', c2: '#6366f1', rgb1: '16, 185, 129', rgb2: '99, 102, 241' },
@@ -228,7 +262,7 @@
         return {
           onboardingCompleted: false,
           profile: {
-            name: 'Zawodnik',
+            name: generateUniqueNickname(),
             gender: 'male',
             age: 22,
             heightCm: 180,
@@ -346,9 +380,11 @@
       }
 
       function createTempProfile(src) {
+        const existingName = src && src.name && String(src.name).trim();
+        const isGeneric = !existingName || existingName === 'Zawodnik' || existingName === 'Zawodniczka';
         return {
           ...src,
-          name: (src && src.name && String(src.name).trim()) || 'Zawodnik',
+          name: isGeneric ? generateUniqueNickname(existingName) : existingName,
           gymIntervalDays: src && src.gymIntervalDays !== undefined ? Number(src.gymIntervalDays) : 3,
           monthlyPreset: (src && src.monthlyPreset) || 'none',
           monthlyTitle: (src && src.monthlyTitle) || 'Kwiaty dla dziewczyny',
@@ -827,21 +863,19 @@
         });
         if (!p.enabledModules) p.enabledModules = { ...planPreview.enabledModules };
 
-        const suggestedName = p.gender === 'female' ? 'Zawodniczka' : 'Zawodnik';
-        const currentNameVal = (p.name && String(p.name).trim()) ? String(p.name) : suggestedName;
+        const currentNameVal = (p.name && String(p.name).trim()) ? String(p.name) : generateUniqueNickname();
 
         let body = '';
         if (stepObj.id === 'name') {
           body =
             '<h1 class="text-3xl sm:text-4xl font-extrabold text-white mb-2">Jak mamy się do Ciebie zwracać?</h1>' +
-            '<p class="text-sm sm:text-base text-slate-400 mb-6">Witaj w YouVsYou — możesz zostawić propozycję <strong class="text-white">Zawodnik</strong> albo wpisać własne imię lub ksywkę.</p>' +
-            '<div class="space-y-4">' +
-              '<input id="ob-input" type="text" value="' + escapeAttr(currentNameVal) + '" placeholder="Np. Zawodnik" class="w-full px-5 py-4 rounded-2xl bg-slate-900 border border-white/15 text-xl sm:text-2xl font-bold text-white focus:outline-none focus:border-emerald-400/60" />' +
-              '<div class="flex flex-wrap items-center gap-2">' +
-                '<span class="text-xs text-slate-400">Szybka propozycja:</span>' +
-                '<button type="button" data-ob-name="Zawodnik" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ' + (currentNameVal.trim() === 'Zawodnik' ? 'accent-badge' : 'bg-white/5 border border-white/10 text-slate-200 hover:bg-white/10') + '">⚡ Zawodnik</button>' +
-                '<button type="button" data-ob-name="Zawodniczka" class="px-3.5 py-1.5 rounded-xl text-xs font-bold ' + (currentNameVal.trim() === 'Zawodniczka' ? 'accent-badge' : 'bg-white/5 border border-white/10 text-slate-200 hover:bg-white/10') + '">🔥 Zawodniczka</button>' +
-              '</div>' +
+            '<p class="text-sm sm:text-base text-slate-400 mb-6">Wpisz swoje imię, ksywkę albo kliknij kostkę obok, aby wylosować oryginalną nazwę (np. <span class="text-slate-200 font-semibold">OwocowyKaktus12</span>, <span class="text-slate-200 font-semibold">PomarańczowyDalmatyńczyk</span>).</p>' +
+            '<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">' +
+              '<input id="ob-input" type="text" value="' + escapeAttr(currentNameVal) + '" placeholder="Wpisz własne imię lub kliknij kostkę..." class="flex-1 px-5 py-4 rounded-2xl bg-slate-900 border border-white/15 text-xl sm:text-2xl font-bold text-white focus:outline-none focus:border-emerald-400/60" />' +
+              '<button type="button" id="btn-roll-name" class="px-5 py-4 rounded-2xl accent-badge font-extrabold text-sm sm:text-base flex items-center justify-center gap-2.5 shrink-0 hover:brightness-110 transition active:scale-95">' +
+                '<span class="text-xl">🎲</span>' +
+                '<span>Wygeneruj nazwę</span>' +
+              '</button>' +
             '</div>';
         } else if (stepObj.id === 'gender') {
           const gOpts = [
@@ -1038,7 +1072,7 @@
         const sync = () => {
           if (stepObj.id === 'name') {
             const rawName = (document.getElementById('ob-input')?.value || '').trim();
-            p.name = rawName || (p.gender === 'female' ? 'Zawodniczka' : 'Zawodnik');
+            p.name = rawName || generateUniqueNickname();
           }
           if (stepObj.id === 'body_stats') {
             p.age = Number(document.getElementById('ob-age')?.value) || 22;
@@ -1077,7 +1111,7 @@
             monthlyDay
           });
           const mods = p.enabledModules || plan.enabledModules;
-          const finalName = (p.name && String(p.name).trim()) ? String(p.name).trim() : (gen === 'female' ? 'Zawodniczka' : 'Zawodnik');
+          const finalName = (p.name && String(p.name).trim()) ? String(p.name).trim() : generateUniqueNickname();
 
           state.profile = {
             ...state.profile,
@@ -1114,10 +1148,11 @@
         document.getElementById('ob-prev')?.addEventListener('click', () => { sync(); if (ui.onboardingStep > 0) { ui.onboardingStep--; render(); } });
         document.getElementById('ob-next')?.addEventListener('click', () => { sync(); if (ui.onboardingStep < total - 1) { ui.onboardingStep++; render(); } else finish(); });
         document.getElementById('ob-skip')?.addEventListener('click', finish);
-        document.querySelectorAll('[data-ob-name]').forEach(b => b.addEventListener('click', () => {
-          p.name = b.getAttribute('data-ob-name');
+        document.getElementById('btn-roll-name')?.addEventListener('click', () => {
+          const curVal = document.getElementById('ob-input')?.value || p.name;
+          p.name = generateUniqueNickname(curVal);
           render();
-        }));
+        });
         document.querySelectorAll('[data-ob-gender]').forEach(b => b.addEventListener('click', () => { p.gender = b.getAttribute('data-ob-gender'); ui.onboardingStep++; render(); }));
         document.querySelectorAll('[data-ob-focus]').forEach(b => b.addEventListener('click', () => {
           const fId = b.getAttribute('data-ob-focus');
