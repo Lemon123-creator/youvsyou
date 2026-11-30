@@ -526,6 +526,187 @@
         saveState();
       }
 
+      function getDayCompletionStats(dateKey) {
+        const dMap = state.habitCompletions[dateKey] || {};
+        const dTasks = state.tasksByDate[dateKey] || [];
+        const dueRules = (state.recurringRules || []).filter(r => getRuleStatus(r, dateKey).isDue);
+        const rDoneMap = state.recurringCompletions[dateKey] || {};
+
+        const doneItems = [];
+        const undoneItems = [];
+
+        (state.habits || []).forEach(h => {
+          const label = (h.icon ? h.icon + ' ' : '') + h.title;
+          if (dMap[h.id]) doneItems.push({ kind: 'Nawyk', label });
+          else undoneItems.push({ kind: 'Nawyk', label });
+        });
+
+        dTasks.forEach(t => {
+          const item = { kind: 'Zadanie', label: t.title };
+          if (t.done) doneItems.push(item);
+          else undoneItems.push(item);
+        });
+
+        dueRules.forEach(r => {
+          const item = { kind: 'Cykliczne', label: (r.icon ? r.icon + ' ' : '') + r.title };
+          if (rDoneMap[r.id]) doneItems.push(item);
+          else undoneItems.push(item);
+        });
+
+        const total = doneItems.length + undoneItems.length;
+        const pct = total ? Math.round((doneItems.length / total) * 100) : 0;
+        return { doneItems, undoneItems, doneCount: doneItems.length, totalCount: total, pct };
+      }
+
+      function buildEveningModalHtml(dKey) {
+        const stats = getDayCompletionStats(dKey);
+        const wTotal = getWaterTotal(dKey);
+        const wGoal = getEffectiveWaterGoal(dKey);
+        const wPct = Math.min(100, Math.round((wTotal / Math.max(1, wGoal)) * 100));
+        const cSum = getCaloriesSummary(dKey);
+        const cGoal = Number(state.profile.calorieGoal) || 2450;
+        const showCal = (state.profile.enabledModules || {}).calories !== false;
+        const nextDate = addDays(dKey, 1);
+        const nextTraining = isTrainingDay(nextDate);
+
+        const last7 = [];
+        for (let i = -6; i <= 0; i++) {
+          const k = addDays(dKey, i);
+          const st = getDayCompletionStats(k);
+          last7.push({
+            key: k,
+            label: formatShortDate(k),
+            pct: st.pct,
+            doneCount: st.doneCount,
+            totalCount: st.totalCount,
+            isSelected: k === dKey
+          });
+        }
+
+        const svgW = 560;
+        const svgH = 148;
+        const padLeft = 34;
+        const padRight = 14;
+        const padTop = 18;
+        const padBottom = 26;
+        const plotW = svgW - padLeft - padRight;
+        const plotH = svgH - padTop - padBottom;
+        const stepX = plotW / last7.length;
+        const barW = Math.min(44, Math.max(22, stepX * 0.56));
+
+        const barsSvg = last7.map((item, idx) => {
+          const valH = Math.round((item.pct / 100) * plotH);
+          const x = padLeft + idx * stepX + (stepX - barW) / 2;
+          const y = padTop + (plotH - valH);
+          const fill = item.isSelected ? 'url(#evBarActive)' : 'url(#evBarNormal)';
+          return (
+            '<g>' +
+              '<rect x="' + x.toFixed(1) + '" y="' + padTop + '" width="' + barW.toFixed(1) + '" height="' + plotH + '" rx="7" fill="rgba(148,163,184,0.12)" />' +
+              (valH > 0
+                ? '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + valH + '" rx="7" fill="' + fill + '" />'
+                : '') +
+              '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + Math.max(12, y - 5) + '" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor" opacity="0.85">' + item.pct + '%</text>' +
+              '<text x="' + (x + barW / 2).toFixed(1) + '" y="' + (svgH - 7) + '" text-anchor="middle" font-size="10" font-weight="' + (item.isSelected ? '800' : '600') + '" fill="currentColor" opacity="' + (item.isSelected ? '1' : '0.65') + '">' + item.label + '</text>' +
+            '</g>'
+          );
+        }).join('');
+
+        const gridSvg = [0, 50, 100].map(g => {
+          const gy = padTop + plotH - Math.round((g / 100) * plotH);
+          return (
+            '<g>' +
+              '<line x1="' + padLeft + '" y1="' + gy + '" x2="' + (svgW - padRight) + '" y2="' + gy + '" stroke="currentColor" stroke-opacity="0.12" stroke-dasharray="3 3" />' +
+              '<text x="' + (padLeft - 6) + '" y="' + (gy + 3) + '" text-anchor="end" font-size="9.5" fill="currentColor" opacity="0.55">' + g + '%</text>' +
+            '</g>'
+          );
+        }).join('');
+
+        return (
+          '<div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">' +
+            '<div class="glass-card rounded-3xl p-5 sm:p-7 max-w-3xl w-full my-auto space-y-5 max-h-[92vh] overflow-y-auto">' +
+              '<div class="flex items-start justify-between gap-4 border-b border-white/10 pb-4">' +
+                '<div>' +
+                  '<div class="text-xs font-extrabold uppercase tracking-wider text-indigo-300">🌙 Podgląd wieczorny • ' + escapeHtml(formatPolishDate(dKey)) + '</div>' +
+                  '<h3 class="text-xl sm:text-2xl font-extrabold text-white mt-1">Bilans dnia i przygotowanie na jutro</h3>' +
+                '</div>' +
+                '<button id="btn-close-ev" class="w-9 h-9 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-lg text-slate-300 hover:text-white shrink-0">×</button>' +
+              '</div>' +
+
+              '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">' +
+                '<div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10">' +
+                  '<div class="text-xs font-bold text-slate-400">✅ Realizacja dnia</div>' +
+                  '<div class="text-2xl font-extrabold accent-text mt-1">' + stats.doneCount + ' / ' + stats.totalCount + ' <span class="text-sm font-bold">(' + stats.pct + '%)</span></div>' +
+                  '<div class="w-full h-2 rounded-full bg-white/10 overflow-hidden mt-2.5"><div class="h-full accent-bar" style="width:' + stats.pct + '%"></div></div>' +
+                '</div>' +
+                '<div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10">' +
+                  '<div class="text-xs font-bold text-cyan-400">💧 Nawodnienie</div>' +
+                  '<div class="text-2xl font-extrabold text-white mt-1">' + wTotal + ' <span class="text-xs font-normal text-slate-400">/ ' + wGoal + ' ml</span></div>' +
+                  '<div class="text-xs text-slate-400 mt-1">' + wPct + '% celu dziennego</div>' +
+                '</div>' +
+                '<div class="p-4 rounded-2xl bg-white/[0.03] border border-white/10">' +
+                  '<div class="text-xs font-bold text-indigo-300">⏭️ Jutro (' + formatShortDate(nextDate) + ')</div>' +
+                  '<div class="text-base font-extrabold text-white mt-1">' + (nextTraining ? '🏋️ Dzień treningowy' : '🔋 Dzień nietreningowy') + '</div>' +
+                  (showCal ? '<div class="text-xs text-slate-400 mt-1">Kalorie dziś: ' + cSum.kcal + ' / ' + cGoal + ' kcal</div>' : '<div class="text-xs text-slate-400 mt-1">Woda jutro: ' + getEffectiveWaterGoal(nextDate) + ' ml</div>') +
+                '</div>' +
+              '</div>' +
+
+              '<div class="p-4 sm:p-5 rounded-2xl bg-white/[0.03] border border-white/10">' +
+                '<div class="flex flex-wrap items-center justify-between gap-2 mb-2">' +
+                  '<div class="text-sm font-extrabold text-white">📈 Wykres realizacji z ostatnich 7 dni</div>' +
+                  '<div class="text-xs text-slate-400">Wyróżniony słupek: ' + formatShortDate(dKey) + '</div>' +
+                '</div>' +
+                '<div class="w-full overflow-x-auto text-slate-200">' +
+                  '<svg viewBox="0 0 ' + svgW + ' ' + svgH + '" class="w-full h-auto min-w-[360px]" role="img" aria-label="Wykres realizacji ostatnich 7 dni">' +
+                    '<defs>' +
+                      '<linearGradient id="evBarActive" x1="0" y1="0" x2="0" y2="1">' +
+                        '<stop offset="0%" stop-color="var(--accent-1)" />' +
+                        '<stop offset="100%" stop-color="var(--accent-2)" />' +
+                      '</linearGradient>' +
+                      '<linearGradient id="evBarNormal" x1="0" y1="0" x2="0" y2="1">' +
+                        '<stop offset="0%" stop-color="rgba(148,163,184,0.65)" />' +
+                        '<stop offset="100%" stop-color="rgba(99,102,241,0.45)" />' +
+                      '</linearGradient>' +
+                    '</defs>' +
+                    gridSvg +
+                    barsSvg +
+                  '</svg>' +
+                '</div>' +
+              '</div>' +
+
+              '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
+                '<div class="p-4 sm:p-5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-2.5">' +
+                  '<div class="flex items-center justify-between pb-2 border-b border-white/10">' +
+                    '<span class="text-sm font-extrabold accent-text">✓ Zrobione (' + stats.doneItems.length + ')</span>' +
+                  '</div>' +
+                  (stats.doneItems.length
+                    ? stats.doneItems.map(it =>
+                        '<div class="flex items-center justify-between gap-2 text-xs sm:text-sm p-2.5 rounded-xl bg-white/[0.03]">' +
+                          '<span class="font-semibold text-white">✓ ' + escapeHtml(it.label) + '</span>' +
+                          '<span class="text-[11px] px-2 py-0.5 rounded-md accent-badge shrink-0">' + escapeHtml(it.kind) + '</span>' +
+                        '</div>'
+                      ).join('')
+                    : '<div class="text-xs text-slate-400 py-2">Jeszcze nic nie zostało odhaczone tego dnia.</div>') +
+                '</div>' +
+
+                '<div class="p-4 sm:p-5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-2.5">' +
+                  '<div class="flex items-center justify-between pb-2 border-b border-white/10">' +
+                    '<span class="text-sm font-extrabold text-amber-300">⏳ Do domknięcia (' + stats.undoneItems.length + ')</span>' +
+                  '</div>' +
+                  (stats.undoneItems.length
+                    ? stats.undoneItems.map(it =>
+                        '<div class="flex items-center justify-between gap-2 text-xs sm:text-sm p-2.5 rounded-xl bg-white/[0.03]">' +
+                          '<span class="font-medium text-slate-200">• ' + escapeHtml(it.label) + '</span>' +
+                          '<span class="text-[11px] px-2 py-0.5 rounded-md bg-white/5 text-slate-400 shrink-0">' + escapeHtml(it.kind) + '</span>' +
+                        '</div>'
+                      ).join('')
+                    : '<div class="text-xs accent-text font-semibold py-2">Wszystko na ten dzień zostało zamknięte!</div>') +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
       function calculateTargets(profile) {
         const weight = parseWeightInput(profile.currentWeight) || 80;
         const height = Number(profile.heightCm) || 180;
@@ -1263,9 +1444,10 @@
         let contentHtml = '';
 
         if (ui.activeTab === 'today') {
-          const doneCount = state.habits.filter(h => doneMap[h.id]).length + tasks.filter(t => t.done).length;
-          const totalCount = state.habits.length + tasks.length;
-          const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
+          const dayStats = getDayCompletionStats(dKey);
+          const doneCount = dayStats.doneCount;
+          const totalCount = dayStats.totalCount;
+          const pct = dayStats.pct;
           const sleepEntry = state.sleepByDate[dKey] || state.sleepByDate[TODAY_KEY];
 
           contentHtml =
@@ -1630,14 +1812,7 @@
             '</div>' +
           '</div>' : '';
 
-        const eveningModal = ui.showEveningModal ?
-          '<div class="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">' +
-            '<div class="glass-card rounded-3xl p-6 max-w-md w-full space-y-4">' +
-              '<div class="flex justify-between"><h3 class="font-bold text-white">🌙 Podgląd wieczorny</h3><button id="btn-close-ev" class="text-xl text-slate-400">×</button></div>' +
-              '<div class="text-xs text-slate-300">Woda dzisiaj: <strong>' + getWaterTotal(TODAY_KEY) + ' / ' + getEffectiveWaterGoal(TODAY_KEY) + ' ml</strong></div>' +
-              '<div class="text-xs text-slate-300">Jutro: <strong>' + (isTrainingDay(addDays(TODAY_KEY, 1)) ? '🏋️ Dzień treningowy!' : '🔋 Dzień nietreningowy') + '</strong></div>' +
-            '</div>' +
-          '</div>' : '';
+        const eveningModal = ui.showEveningModal ? buildEveningModalHtml(dKey) : '';
 
         const aiDrawer = ui.aiOpen ?
           '<div class="fixed inset-y-0 right-0 z-40 w-full max-w-md glass-card border-l border-white/10 flex flex-col">' +
